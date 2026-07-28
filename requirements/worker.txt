@@ -1,0 +1,13 @@
+-r api.txt
+# The heavy half. ~1.3GB on top of the API image, which is why they are split.
+pandas>=2.1,<3.0
+numpy>=1.26,<2.0
+scikit-learn>=1.4,<2.0
+statsmodels>=0.14,<0.15
+prophet>=1.1.5,<2.0
+xgboost>=2.1,<3.0
+tensorflow-cpu>=2.16,<2.20
+shap>=0.46,<0.47
+nltk>=3.9,<4.0
+yfinance>=0.2.40,<0.3
+apscheduler>=3.10,<4.0

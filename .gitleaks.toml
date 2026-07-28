@@ -1,0 +1,25 @@
+# Extra rules on top of the defaults. The v1 incident was a NewsAPI key
+# committed to a public repo; these patterns make that class of mistake fail
+# CI instead of reaching GitHub.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "newsapi-key"
+description = "NewsAPI key"
+regex = '''(?i)(newsapi[_-]?key|apikey)\s*[:=]\s*["']?[a-f0-9]{32}["']?'''
+tags = ["key", "newsapi"]
+
+[[rules]]
+id = "anthropic-key"
+description = "Anthropic API key"
+regex = '''sk-ant-[a-zA-Z0-9\-_]{20,}'''
+tags = ["key", "anthropic"]
+
+[allowlist]
+paths = [
+  '''\.gitleaks\.toml''',
+  '''docker/\.env\.example''',
+  '''docs/.*\.md''',
+]

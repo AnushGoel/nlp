@@ -1,0 +1,404 @@
+openapi: 3.1.0
+info:
+  title: StockGPT API
+  version: "2.0.0"
+  description: |
+    Read-mostly API over a forecasting pipeline. The API never trains a model
+    and never calls an external data vendor — it reads what the background
+    worker wrote. That separation is the main architectural constraint in the
+    system and the reason p95 latency stays low.
+
+    Auth is a server-side session cookie, not a bearer token. Sessions live in
+    Redis and can be revoked; a JWT cannot be, which for a browser app is a
+    real downside with no compensating benefit.
+
+servers:
+  - url: https://api.stockgpt.app
+  - url: http://localhost:8000
+
+tags:
+  - name: chat
+    description: The analyst assistant. Tool-calling agent over the database.
+  - name: securities
+  - name: forecasts
+  - name: auth
+
+security:
+  - sessionCookie: []
+
+paths:
+  /api/chat:
+    post:
+      tags: [chat]
+      summary: Send a message, receive the full reply
+      description: |
+        Non-streaming turn. Used by API clients and the eval harness; the web
+        UI uses `/api/chat/stream` so it can show tool progress.
+
+        Rate limited to 12 requests/minute and 150,000 tokens/day for
+        authenticated users (4/minute and 20,000/day anonymous). This is the
+        only endpoint in the system that costs money per call.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChatRequest' }
+            examples:
+              scoreboard:
+                summary: Asking about model quality
+                value:
+                  message: "Is the AAPL forecast model actually any good?"
+                  ticker: "AAPL"
+      responses:
+        '200':
+          description: Assistant reply
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatResponse' }
+              examples:
+                honest_baseline:
+                  value:
+                    conversation_id: "3f2a...e91"
+                    message: >-
+                      Not really. Across 12 walk-forward folds, the best model
+                      (ARIMA) averaged $3.41 MAE against the random walk's
+                      $3.29 — so it was 3.6% worse than assuming tomorrow
+                      equals today. Directional accuracy was 48.7%, which is a
+                      coin flip. Interval coverage came in at 0.81 against a
+                      nominal 0.95, meaning the bands are too narrow.
+                    tools_used: ["get_backtest_scoreboard"]
+                    tokens: { input: 3412, output: 208 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/chat/stream:
+    post:
+      tags: [chat]
+      summary: Stream a reply as server-sent events
+      description: |
+        Emits five event types:
+
+        | event      | payload                                  |
+        |------------|------------------------------------------|
+        | start      | `{conversation_id}`                      |
+        | token      | `{text}` — one chunk of the reply        |
+        | tool_start | `{tool, label}` — for the progress UI    |
+        | tool_end   | `{tool, ok}`                             |
+        | done       | `{tools_used, tokens}`                   |
+        | error      | `{message, replacement?}`                |
+
+        Tool events exist because a turn with four tool calls takes several
+        seconds, and an empty box for several seconds reads as a broken app.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChatRequest' }
+      responses:
+        '200':
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+
+  /api/chat/conversations:
+    get:
+      tags: [chat]
+      summary: List the caller's conversations
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        '200':
+          description: Conversations, most recently updated first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConversationSummary' }
+
+  /api/chat/conversations/{conversation_id}:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [chat]
+      summary: Full transcript
+      responses:
+        '200':
+          description: Transcript
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conversation' }
+        '404':
+          description: |
+            Not found, or owned by another user. Deliberately indistinguishable
+            — a 403 would confirm the id exists.
+    delete:
+      tags: [chat]
+      summary: Delete a conversation
+      responses:
+        '204': { description: Deleted }
+
+  /api/securities:
+    get:
+      tags: [securities]
+      summary: Search covered securities
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: sector, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Security' }
+
+  /api/securities/{ticker}/prices:
+    get:
+      tags: [securities]
+      summary: Adjusted OHLCV
+      parameters:
+        - { name: ticker, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9.\-]{0,9}$' } }
+        - { name: start, in: query, schema: { type: string, format: date } }
+        - { name: end, in: query, schema: { type: string, format: date } }
+        - { name: interval, in: query, schema: { type: string, enum: [daily, weekly, monthly], default: daily } }
+      responses:
+        '200':
+          description: Price series, split- and dividend-adjusted as of today
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PriceSeries' }
+        '404': { description: Ticker not covered }
+
+  /api/securities/{ticker}/indicators:
+    get:
+      tags: [securities]
+      summary: Technical indicators
+      parameters:
+        - { name: ticker, in: path, required: true, schema: { type: string } }
+        - { name: lookback_days, in: query, schema: { type: integer, default: 90 } }
+      responses:
+        '200': { description: RSI, MACD, ATR, moving averages, realised volatility }
+
+  /api/securities/{ticker}/forecast:
+    get:
+      tags: [forecasts]
+      summary: Current stored forecast
+      parameters:
+        - { name: ticker, in: path, required: true, schema: { type: string } }
+        - { name: horizon_days, in: query, schema: { type: integer, default: 30, maximum: 60 } }
+      responses:
+        '200':
+          description: Forecast with interval and provenance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Forecast' }
+        '404': { description: No active model run for this ticker and horizon }
+
+  /api/securities/{ticker}/scoreboard:
+    get:
+      tags: [forecasts]
+      summary: Walk-forward evaluation results
+      description: |
+        The evidence behind any claim about model quality. Always includes the
+        naive random-walk baseline — without it a reported MAE has no scale.
+      parameters:
+        - { name: ticker, in: path, required: true, schema: { type: string } }
+        - { name: per_fold, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Per-model aggregates across folds
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Scoreboard' }
+
+  /api/securities/{ticker}/accuracy:
+    get:
+      tags: [forecasts]
+      summary: How past forecasts actually turned out
+      description: Joins the append-only forecasts table against realised prices.
+      parameters:
+        - { name: ticker, in: path, required: true, schema: { type: string } }
+        - { name: since, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Realised MAE and interval coverage }
+
+  /api/health:
+    get:
+      security: []
+      summary: Liveness and data freshness
+      responses:
+        '200':
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
+                  prices_through: { type: string, format: date }
+                  news_through: { type: string, format: date }
+                  last_training: { type: string, format: date-time }
+                  failures_24h: { type: integer }
+
+  /api/auth/login:
+    post:
+      tags: [auth]
+      security: []
+      summary: Start a session
+      responses:
+        '204':
+          description: Session cookie set (httpOnly, Secure, SameSite=Lax)
+        '401': { description: Invalid credentials }
+
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      summary: End the session and revoke it server-side
+      responses:
+        '204': { description: Logged out }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sg_session
+
+  responses:
+    BadRequest:
+      description: Validation failed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: No valid session
+    RateLimited:
+      description: Over the rate or token allowance
+      headers:
+        Retry-After: { schema: { type: integer } }
+
+  schemas:
+    ChatRequest:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 4000 }
+        conversation_id: { type: string, format: uuid, nullable: true }
+        ticker:
+          type: string
+          nullable: true
+          pattern: '^[A-Z][A-Z0-9.\-]{0,9}$'
+          description: Resolves pronouns like "this stock" in the message.
+
+    ChatResponse:
+      type: object
+      properties:
+        conversation_id: { type: string, format: uuid }
+        message: { type: string }
+        tools_used:
+          type: array
+          items: { type: string }
+          description: Which database tools the assistant called this turn.
+        tokens:
+          type: object
+          properties:
+            input: { type: integer }
+            output: { type: integer }
+
+    ConversationSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, nullable: true }
+        updated_at: { type: string, format: date-time }
+        message_count: { type: integer }
+
+    Conversation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        messages:
+          type: array
+          items:
+            type: object
+            properties:
+              role: { type: string, enum: [user, assistant] }
+              content: { type: string }
+
+    Security:
+      type: object
+      properties:
+        ticker: { type: string }
+        name: { type: string }
+        sector: { type: string, nullable: true }
+        exchange: { type: string }
+        currency: { type: string }
+
+    PriceSeries:
+      type: object
+      properties:
+        ticker: { type: string }
+        interval: { type: string }
+        note: { type: string, example: "Adjusted for splits and dividends as of today." }
+        series:
+          type: array
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              open: { type: number }
+              high: { type: number }
+              low: { type: number }
+              close: { type: number }
+              volume: { type: integer }
+
+    Forecast:
+      type: object
+      properties:
+        ticker: { type: string }
+        model: { type: string, example: ARIMA }
+        trained_through: { type: string, format: date }
+        generated_at: { type: string, format: date-time }
+        points:
+          type: array
+          items:
+            type: object
+            properties:
+              target_date: { type: string, format: date }
+              yhat: { type: number }
+              lower_95: { type: number }
+              upper_95: { type: number }
+
+    Scoreboard:
+      type: object
+      properties:
+        ticker: { type: string }
+        evaluation: { type: string, example: "walk-forward, rolling origin" }
+        best_model: { type: string }
+        beat_baseline:
+          type: boolean
+          description: >-
+            False is a normal and expected result on daily equity closes. The
+            UI surfaces it rather than hiding it.
+        models:
+          type: array
+          items:
+            type: object
+            properties:
+              model_name: { type: string }
+              n_folds: { type: integer }
+              mae: { type: number }
+              mae_sd: { type: number, description: Spread across folds. }
+              rmse: { type: number }
+              direction_acc: { type: number }
+              coverage_95: { type: number }
+              skill_vs_naive_pct: { type: number }
+
+    Error:
+      type: object
+      properties:
+        detail: { type: string }
+        code: { type: string }

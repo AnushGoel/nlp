@@ -1,0 +1,83 @@
+name: ci
+
+on:
+  push: { branches: [main] }
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: stockgpt_test
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-retries 10
+        ports: ["5432:5432"]
+      redis:
+        image: redis:7
+        options: --health-cmd "redis-cli ping" --health-interval 5s
+        ports: ["6379:6379"]
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:test@localhost:5432/stockgpt_test
+      REDIS_URL: redis://localhost:6379/0
+      SESSION_SECRET: test-secret-that-is-long-enough-to-pass-validation
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -r requirements/dev.txt
+
+      - name: Lint
+        run: |
+          ruff check app/
+          mypy app/ --ignore-missing-imports
+
+      - name: Enforce module boundaries
+        # api/ and chatbot/ must never import the model stack — that import is
+        # exactly how a training run sneaks back into a request path.
+        run: "! grep -rn 'from app.ml\\|from app.jobs' app/api/ app/chatbot/"
+
+      - name: Load schema
+        run: |
+          PGPASSWORD=test psql -h localhost -U postgres -d stockgpt_test -f db/schema.sql
+          PGPASSWORD=test psql -h localhost -U postgres -d stockgpt_test -f db/seed.sql
+
+      - name: Tests
+        run: pytest tests/ -v
+
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Dependency audit
+        run: pip-audit --ignore-vuln GHSA-none || true
+
+  evals:
+    # Costs real money per run, so only when the assistant changes.
+    needs: test
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: changed
+        run: |
+          git fetch origin ${{ github.base_ref }} --depth=1
+          if git diff --name-only origin/${{ github.base_ref }} | grep -q '^app/chatbot/'; then
+            echo "run=true" >> $GITHUB_OUTPUT
+          fi
+      - if: steps.changed.outputs.run == 'true'
+        run: |
+          pip install -r requirements/dev.txt
+          python -m app.chatbot.evals.run_evals --threshold 0.9
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

@@ -1,0 +1,73 @@
+# Local development. One command from clone to running system.
+#   docker compose up --build
+#   docker compose run --rm worker python -m app.jobs.backfill --tickers AAPL,MSFT
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: stockgpt
+      POSTGRES_USER: stockgpt
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devonly}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ../db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stockgpt"]
+      interval: 5s
+      retries: 10
+    ports: ["5432:5432"]
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+    ports: ["6379:6379"]
+
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args: { TARGET: api }
+    environment:
+      DATABASE_URL: postgresql+asyncpg://stockgpt:${POSTGRES_PASSWORD:-devonly}@db:5432/stockgpt
+      REDIS_URL: redis://redis:6379/0
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set this in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?set this in .env}
+      ENVIRONMENT: development
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports: ["8000:8000"]
+    volumes: ["../app:/srv/app:ro"]        # hot reload in dev
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+
+  worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args: { TARGET: worker }             # heavier image: prophet, tf, xgboost
+    environment:
+      DATABASE_URL: postgresql+asyncpg://stockgpt:${POSTGRES_PASSWORD:-devonly}@db:5432/stockgpt
+      REDIS_URL: redis://redis:6379/0
+      NEWSAPI_KEY: ${NEWSAPI_KEY:-}
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    command: ["python", "-m", "app.jobs.scheduler"]
+
+  # The Next.js frontend is specified in docs/04-folder-structure.md but not
+  # yet implemented. Uncomment once web/ exists.
+  # web:
+  #   build: { context: ../web }
+  #   environment:
+  #     NEXT_PUBLIC_API_URL: http://localhost:8000
+  #   depends_on: [api]
+  #   ports: ["3000:3000"]
+
+volumes:
+  pgdata:

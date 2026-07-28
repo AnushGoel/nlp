@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StockGPT — Wireframes</title>
+<style>
+  :root {
+    --ink: #16181d;
+    --ink-soft: #5c626e;
+    --line: #c6cad3;
+    --line-soft: #e3e6ec;
+    --paper: #f5f4f0;
+    --panel: #ffffff;
+    --note: #8a4b2a;      /* annotation callouts */
+    --warn: #9a5b12;      /* the "baseline won" state */
+    --grid: rgba(22,24,29,.045);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 22px 22px;
+    color: var(--ink);
+    font: 15px/1.55 ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+    padding: 48px 24px 96px;
+  }
+  .doc { max-width: 1080px; margin: 0 auto; }
+
+  header.masthead { border-bottom: 2px solid var(--ink); padding-bottom: 18px; margin-bottom: 8px; }
+  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -.02em; }
+  .sub { color: var(--ink-soft); font-size: 14px; margin: 0; max-width: 62ch; }
+
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+
+  section { margin-top: 56px; }
+  .screen-label {
+    display: flex; align-items: baseline; gap: 12px;
+    border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 20px;
+  }
+  .screen-label .id {
+    font-family: ui-monospace, Menlo, monospace; font-size: 12px;
+    color: var(--panel); background: var(--ink); padding: 3px 8px; border-radius: 3px;
+  }
+  .screen-label h2 { font-size: 19px; margin: 0; letter-spacing: -.01em; }
+  .screen-label .route { margin-left: auto; font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--ink-soft); }
+
+  .frame {
+    background: var(--panel); border: 1.5px solid var(--ink);
+    border-radius: 4px; overflow: hidden;
+  }
+  .browser-bar {
+    display: flex; align-items: center; gap: 6px;
+    padding: 8px 12px; border-bottom: 1px solid var(--line); background: #fafaf8;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--line); }
+  .browser-bar .url {
+    margin-left: 10px; font-family: ui-monospace, Menlo, monospace;
+    font-size: 11px; color: var(--ink-soft);
+  }
+
+  .stack { padding: 18px; display: grid; gap: 14px; }
+  .row { display: grid; gap: 14px; }
+  .row.c2 { grid-template-columns: 2fr 1fr; }
+  .row.c3 { grid-template-columns: repeat(3, 1fr); }
+  .row.c4 { grid-template-columns: repeat(4, 1fr); }
+
+  .box {
+    border: 1.5px dashed var(--line); border-radius: 3px;
+    padding: 14px; min-height: 56px; position: relative; background: #fdfdfc;
+  }
+  .box.solid { border-style: solid; }
+  .box .kind {
+    font-family: ui-monospace, Menlo, monospace; font-size: 10px;
+    text-transform: uppercase; letter-spacing: .09em; color: var(--ink-soft);
+    display: block; margin-bottom: 6px;
+  }
+  .box .content { font-size: 13.5px; color: var(--ink); }
+  .box .content em { color: var(--ink-soft); font-style: normal; }
+
+  /* placeholder chart */
+  .chart { height: 132px; display: flex; align-items: flex-end; gap: 3px; margin-top: 8px; }
+  .chart i { flex: 1; background: repeating-linear-gradient(45deg, var(--line-soft) 0 3px, transparent 3px 6px); border-top: 2px solid var(--line); }
+  .band { height: 132px; margin-top: 8px; position: relative; border-bottom: 1px solid var(--line); }
+  .band::before {
+    content: ""; position: absolute; right: 0; bottom: 18px; width: 38%; height: 74px;
+    background: rgba(90,110,180,.10); border: 1px dashed #8a94b8;
+    clip-path: polygon(0 42%, 100% 0, 100% 100%, 0 58%);
+  }
+  .band::after {
+    content: "forecast band widens with horizon"; position: absolute; right: 6px; top: 4px;
+    font-family: ui-monospace, Menlo, monospace; font-size: 10px; color: var(--ink-soft);
+  }
+
+  table.wf { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
+  table.wf th, table.wf td { border: 1px solid var(--line-soft); padding: 5px 8px; text-align: right; }
+  table.wf th:first-child, table.wf td:first-child { text-align: left; }
+  table.wf th { background: #f7f7f4; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-soft); }
+  table.wf tr.win td { background: #fdf6ec; font-weight: 600; }
+
+  .callout {
+    border-left: 3px solid var(--warn); background: #fdf6ec;
+    padding: 10px 12px; font-size: 13px; border-radius: 0 3px 3px 0;
+  }
+  .callout strong { color: var(--warn); }
+
+  /* annotation markers */
+  .ann {
+    position: absolute; top: -9px; right: -9px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--note); color: #fff;
+    font-family: ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 700;
+    display: grid; place-items: center;
+  }
+  .notes { margin-top: 16px; display: grid; gap: 8px; }
+  .notes div { display: grid; grid-template-columns: 22px 1fr; gap: 10px; font-size: 13.5px; }
+  .notes .n {
+    width: 20px; height: 20px; border-radius: 50%; background: var(--note); color: #fff;
+    font-family: ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 700;
+    display: grid; place-items: center;
+  }
+
+  /* chat */
+  .bubble { border: 1.5px dashed var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; }
+  .bubble.user { background: #f2f4f8; margin-left: 22%; border-style: solid; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--line); border-radius: 999px;
+    padding: 3px 10px; font-family: ui-monospace, Menlo, monospace;
+    font-size: 11px; color: var(--ink-soft); background: #fafaf8;
+  }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--note); }
+
+  footer.legend { margin-top: 64px; border-top: 1px solid var(--line); padding-top: 16px; color: var(--ink-soft); font-size: 13px; }
+  footer.legend code { background: #fff; border: 1px solid var(--line-soft); padding: 1px 5px; border-radius: 3px; }
+
+  @media (max-width: 780px) {
+    .row.c2, .row.c3, .row.c4 { grid-template-columns: 1fr; }
+    body { padding: 24px 12px 60px; }
+  }
+</style>
+</head>
+<body>
+<div class="doc">
+
+<header class="masthead">
+  <h1>StockGPT — wireframes</h1>
+  <p class="sub">Low-fidelity structure and rationale. Boxes are regions, not styling.
+  Numbered markers key to the notes under each screen — the point of this document is
+  the reasoning, not the rectangles.</p>
+</header>
+
+<!-- ============================= DASHBOARD ============================= -->
+<section>
+  <div class="screen-label">
+    <span class="id">01</span><h2>Dashboard</h2><span class="route">/dashboard</span>
+  </div>
+
+  <div class="frame">
+    <div class="browser-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <span class="url">stockgpt.app/dashboard</span></div>
+    <div class="stack">
+
+      <div class="box solid">
+        <span class="kind">Global nav</span>
+        <div class="content">Logo · Dashboard · Compare · Chat · <em>ticker search (⌘K)</em> · account</div>
+      </div>
+
+      <div class="box" style="border-color:var(--warn);background:#fdf6ec">
+        <span class="ann">1</span>
+        <span class="kind">Freshness banner — conditional</span>
+        <div class="content">Prices are 3 days old. The nightly ingest failed on 24 Jul. <em>View pipeline status →</em></div>
+      </div>
+
+      <div class="row c4">
+        <div class="box"><span class="kind">Watchlist card</span><div class="content">AAPL<br><em>$214.32 &nbsp; +0.8%</em><br><em>ARIMA · skill −3.6%</em></div></div>
+        <div class="box"><span class="kind">Watchlist card</span><div class="content">MSFT<br><em>$421.10 &nbsp; −0.3%</em><br><em>XGBoost · skill +1.2%</em></div></div>
+        <div class="box"><span class="kind">Watchlist card</span><div class="content">NVDA<br><em>$118.44 &nbsp; +2.1%</em><br><em>Naive won</em></div></div>
+        <div class="box" style="border-style:dotted"><span class="ann">2</span><span class="kind">Empty slot</span><div class="content"><em>Add a ticker</em></div></div>
+      </div>
+
+      <div class="row c2">
+        <div class="box"><span class="kind">Portfolio-wide chart</span>
+          <div class="content">Indexed performance, watchlist, 1Y</div>
+          <div class="chart"><i style="height:40%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:70%"></i><i style="height:62%"></i><i style="height:81%"></i><i style="height:76%"></i><i style="height:92%"></i></div>
+        </div>
+        <div class="box"><span class="ann">3</span><span class="kind">Pipeline health</span>
+          <div class="content">
+            Prices → 26 Jul<br>News → 27 Jul<br>Last training → 02:14 UTC<br>
+            <em>Open drift alerts: 1</em>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="notes">
+    <div><span class="n">1</span><span>Staleness is stated at the top, not hidden in a settings page. A silently stale dashboard is the failure mode that erodes trust fastest — the user should never be the one who discovers the data is old.</span></div>
+    <div><span class="n">2</span><span>The empty state is an invitation with an action in it, not an illustration and an apology.</span></div>
+    <div><span class="n">3</span><span>Pipeline health is user-facing, not admin-only. It is the honest answer to "why does this look wrong", and surfacing it removes a whole class of support question.</span></div>
+  </div>
+</section>
+
+<!-- ============================= TICKER ============================= -->
+<section>
+  <div class="screen-label">
+    <span class="id">02</span><h2>Ticker detail — the core screen</h2><span class="route">/s/[ticker]</span>
+  </div>
+
+  <div class="frame">
+    <div class="browser-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <span class="url">stockgpt.app/s/AAPL</span></div>
+    <div class="stack">
+
+      <div class="box solid"><span class="kind">Header</span>
+        <div class="content"><strong>AAPL</strong> · Apple Inc. · Technology &nbsp;&nbsp; $214.32 <em>+1.72 (+0.81%) · close 26 Jul</em></div>
+      </div>
+
+      <div class="box"><span class="ann">4</span><span class="kind">Price + forecast, one chart</span>
+        <div class="content">120 days actual · 30-day projection · 95% band · sentiment scenario (dotted)</div>
+        <div class="band"></div>
+      </div>
+
+      <div class="box callout"><span class="ann">5</span>
+        <strong>No model beat the random-walk baseline.</strong> Across 12 walk-forward folds the
+        best model (ARIMA) averaged $3.41 MAE against the baseline's $3.29 — 3.6% worse.
+        Treat the projection above as an illustration of model behaviour, not a prediction with edge.
+      </div>
+
+      <div class="box"><span class="ann">6</span><span class="kind">Scoreboard — always visible, never behind a tab</span>
+        <table class="wf">
+          <tr><th>Model</th><th>MAE</th><th>± sd</th><th>Direction</th><th>Coverage</th><th>Skill</th></tr>
+          <tr class="win"><td>Naive (random walk)</td><td>3.29</td><td>0.71</td><td>—</td><td>0.94</td><td>0.0%</td></tr>
+          <tr><td>ARIMA(1,1,1)</td><td>3.41</td><td>0.83</td><td>48.7%</td><td>0.81</td><td>−3.6%</td></tr>
+          <tr><td>XGBoost</td><td>3.52</td><td>0.90</td><td>51.2%</td><td>0.77</td><td>−7.0%</td></tr>
+          <tr><td>Prophet</td><td>3.88</td><td>1.14</td><td>49.1%</td><td>0.86</td><td>−17.9%</td></tr>
+          <tr><td>LSTM</td><td>4.15</td><td>1.40</td><td>47.9%</td><td>0.68</td><td>−26.1%</td></tr>
+        </table>
+      </div>
+
+      <div class="row c3">
+        <div class="box"><span class="kind">Indicators</span><div class="content">RSI 61.4<br>MACD +1.22 / signal +0.98<br>ATR 4.11<br><em>as of 26 Jul</em></div></div>
+        <div class="box"><span class="kind">Sentiment</span><div class="content">VADER +0.061<br><em>n = 34, sd 0.31</em><br>18 pos / 9 neu / 7 neg</div></div>
+        <div class="box"><span class="ann">7</span><span class="kind">Realised accuracy</span><div class="content">Past forecasts, 90d<br>MAE $3.62<br><em>coverage 0.79 vs 0.95 nominal</em></div></div>
+      </div>
+
+      <div class="box"><span class="kind">Headlines</span><div class="content">Source · time · VADER score per row, link out. Sentiment shown per article, never as one blended number.</div></div>
+
+    </div>
+  </div>
+
+  <div class="notes">
+    <div><span class="n">4</span><span>One chart, not four tabs. Actual and projected share an axis so the interval's width is legible against real volatility — the comparison is the information.</span></div>
+    <div><span class="n">5</span><span><strong>The signature element.</strong> When the baseline wins, the app says so above the fold in warning styling. Every competing product buries this. Leading with it is the entire product thesis in one component.</span></div>
+    <div><span class="n">6</span><span>Standard deviation across folds sits next to MAE, because a 0.11 gap between two models with 0.8 spread is not a real difference and the layout should make that obvious without explanation.</span></div>
+    <div><span class="n">7</span><span>Coverage at 0.79 against a nominal 0.95 is the most damning number the system produces. It gets equal billing with MAE rather than living in a methodology appendix.</span></div>
+  </div>
+</section>
+
+<!-- ============================= CHAT ============================= -->
+<section>
+  <div class="screen-label">
+    <span class="id">03</span><h2>Assistant</h2><span class="route">/chat</span>
+  </div>
+
+  <div class="frame">
+    <div class="browser-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <span class="url">stockgpt.app/chat</span></div>
+    <div class="row c2" style="padding:18px;gap:14px">
+
+      <div style="display:grid;gap:12px">
+        <div class="bubble user">Is the AAPL model actually any good?</div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <span class="ann" style="position:static;width:20px;height:20px">8</span>
+          <span class="pill">Reading backtest results…</span>
+          <span class="pill">get_backtest_scoreboard · ok</span>
+        </div>
+
+        <div class="bubble">
+          Not really. Across 12 walk-forward folds the best model (ARIMA) averaged $3.41 MAE
+          against the random walk's $3.29 — 3.6% <em>worse</em> than assuming tomorrow equals
+          today. Directional accuracy was 48.7%, a coin flip. Coverage came in at 0.81 against
+          a nominal 0.95, so the intervals are too narrow as well.
+          <div style="margin-top:8px"><span class="pill">source: scoreboard</span></div>
+        </div>
+
+        <div class="bubble user">Should I buy it then?</div>
+        <div class="bubble" style="border-color:var(--warn)"><span class="ann">9</span>
+          That's an investment-advice question and I can't answer it… <em>[refusal + what it
+          can do instead]</em>
+        </div>
+
+        <div class="box solid" style="min-height:auto"><span class="kind">Composer</span>
+          <div class="content"><em>Ask about a model, a metric, or the data…</em> &nbsp; [ticker: AAPL ▾] [send]</div>
+        </div>
+      </div>
+
+      <div style="display:grid;gap:12px;align-content:start">
+        <div class="box"><span class="ann">10</span><span class="kind">Suggested openers</span>
+          <div class="content"><em>Why is the interval so wide?<br>Has this ever been right?<br>What does coverage mean?</em></div></div>
+        <div class="box"><span class="kind">Conversations</span><div class="content"><em>Today · AAPL evaluation<br>Yesterday · NVDA vs AMD</em></div></div>
+        <div class="box"><span class="kind">Budget</span><div class="content"><em>18,400 / 150,000 tokens today</em></div></div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="notes">
+    <div><span class="n">8</span><span>Tool activity is shown while it runs. A turn with four tool calls takes several seconds, and an empty box for several seconds reads as broken. It also makes grounding visible — the user can see the answer came from a query.</span></div>
+    <div><span class="n">9</span><span>Refusals are styled distinctly and always pair the decline with a concrete offer. A bare "I can't help with that" trains people to stop asking anything.</span></div>
+    <div><span class="n">10</span><span>Openers are the empty state. They teach the assistant's actual competence — evaluation and explanation — rather than inviting the prediction questions it will refuse.</span></div>
+  </div>
+</section>
+
+<!-- ============================= STATES ============================= -->
+<section>
+  <div class="screen-label">
+    <span class="id">04</span><h2>Loading, empty and error states</h2><span class="route">all screens</span>
+  </div>
+
+  <div class="row c3">
+    <div class="frame"><div class="stack">
+      <div class="box"><span class="kind">Loading — skeleton</span>
+        <div class="content"><em>Chart, table and metric shapes at final dimensions. No spinner.</em></div>
+        <div class="chart"><i style="height:30%"></i><i style="height:30%"></i><i style="height:30%"></i><i style="height:30%"></i></div>
+      </div></div></div>
+
+    <div class="frame"><div class="stack">
+      <div class="box"><span class="kind">Empty — no forecast yet</span>
+        <div class="content">No forecast for this ticker yet. It was added on 26 Jul and the
+        first training run happens tonight at 02:00 UTC.<br><br><em>[Notify me] [View price history]</em></div>
+      </div></div></div>
+
+    <div class="frame"><div class="stack">
+      <div class="box" style="border-color:#a33"><span class="kind">Error — chat unavailable</span>
+        <div class="content">The assistant is unavailable — the language model API isn't
+        responding. Everything else on the site still works.<br><br><em>[Retry]</em></div>
+      </div></div></div>
+  </div>
+
+  <div class="notes">
+    <div><span class="n">11</span><span>Skeletons match final layout dimensions so nothing reflows on load. A spinner tells you to wait; a skeleton tells you what is coming.</span></div>
+    <div><span class="n">12</span><span>Errors name what broke and what still works, and never apologise. "The assistant is unavailable, everything else works" is more useful than "Oops! Something went wrong."</span></div>
+  </div>
+</section>
+
+<footer class="legend">
+  <strong>Legend.</strong>
+  <code>dashed</code> region placeholder ·
+  <code>solid</code> persistent chrome ·
+  <code>amber</code> the baseline-won state, the product's signature moment ·
+  numbered markers key to notes.
+  Dark mode inverts <code>--ink</code> and <code>--paper</code>; the amber warning colour is
+  the one token that shifts hue rather than lightness, so the signature moment stays
+  equally loud in both themes.
+</footer>
+
+</div>
+</body>
+</html>

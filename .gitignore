@@ -1,0 +1,41 @@
+# Secrets — never commit these
+.env
+*.env
+!.env.example
+docker/.env
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+*.egg-info/
+
+# Node
+node_modules/
+.next/
+out/
+.vercel
+
+# Data / artifacts — regenerate, don't commit
+*.db
+*.sqlite3
+data/
+models/
+*.pkl
+*.h5
+*.keras
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

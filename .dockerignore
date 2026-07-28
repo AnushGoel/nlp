@@ -1,0 +1,15 @@
+.git
+.github
+docs
+web/node_modules
+web/.next
+**/__pycache__
+**/*.pyc
+.venv
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.md
+!README.md
+.env
+docker/.env
